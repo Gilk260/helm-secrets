@@ -1,0 +1,35 @@
+---
+authentication:
+  role: myapp
+
+randomSecrets:
+  jwt:
+    path: kv-myapp/data
+    secretKey: password
+    secretFormat:
+      passwordPolicyName: default-password
+  alertmanager:
+    path: kv-myapp/data
+    secretKey: password
+    secretFormat:
+      inlinePasswordPolicy: |
+        length = 32
+        rule "charset" {
+          charset = "abcdefghijklmnopqrstuvwxyz0123456789"
+        }
+
+vaultSecrets:
+  myapp-jwt:
+    vaultSecretDefinitions:
+      jwt:
+        path: kv-myapp/data/jwt
+    output:
+      stringData:
+        JWT_SECRET_KEY: '{{ .jwt.password }}'
+  myapp-auth:
+    vaultSecretDefinitions:
+      alertmanager:
+        path: kv-myapp/data/alertmanager
+    output:
+      stringData:
+        NTFY_AUTH_USERS: 'alertmanager:{{ bcrypt .alertmanager.password }}:user'
