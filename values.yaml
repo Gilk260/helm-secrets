@@ -1,0 +1,51 @@
+---
+# -- Override the chart name used in resource names.
+nameOverride: ""
+# -- Override the full name (release + chart) used as the resource name prefix.
+fullnameOverride: ""
+
+# -- Kubernetes auth used by every resource of this release.
+# Each randomSecrets/vaultSecrets entry (and each vaultSecretDefinitions entry) may override any field;
+# fields are merged key by key, the most specific wins. `role` must be set somewhere.
+# Any other operator field (e.g. `namespace` for OpenBao namespaces) is passed through.
+# @default -- `{"path": "kubernetes", "role": "", "serviceAccount": {"name": "default"}}`
+authentication:
+  # -- Mount path of the Kubernetes auth engine.
+  path: kubernetes
+  # -- Auth role to log in with (required, here or per entry).
+  role: ""
+  serviceAccount:
+    # -- Service account the operator logs in as, in the resource's namespace.
+    name: default
+
+# -- OpenBao/Vault connection used by every resource (address, timeOut, maxRetries, tLSConfig).
+# Merged with each entry's own `connection`. Empty: the operator's own connection settings.
+connection: {}
+
+# -- RandomSecrets, keyed by name. The key is the secret name in the KV engine unless `name` is set:
+# the operator writes to `<path>/<name>`, so on KV v2 `path` must contain `/data` (checked at render time).
+# Set an entry to null to disable it. Fields: `path` (required), `secretKey` (required),
+# `secretFormat.passwordPolicyName` or `secretFormat.inlinePasswordPolicy` (exactly one),
+# `name`, `isKVSecretsEngineV2` (default true), `kvSecretRetainPolicy` (default Retain),
+# `refreshPeriod` (unset: generated once, never rotated), `authentication`, `connection`.
+randomSecrets: {}
+#  jwt:
+#    path: kv-myapp/data
+#    secretKey: password
+#    secretFormat:
+#      passwordPolicyName: default-password
+
+# -- VaultSecrets, keyed by name. The key is the output Kubernetes Secret name unless `output.name` is set.
+# Set an entry to null to disable it. Fields: `vaultSecretDefinitions` (required, a dict keyed by the
+# name used in output templates; each `path` is read verbatim, so KV v2 paths contain `/data/`),
+# `output.stringData` (required, Go templates rendered by the operator with sprig, e.g. `bcrypt`),
+# `output.name`, `output.type` (default Opaque), `output.labels`, `output.annotations`,
+# `refreshPeriod`, `refreshThreshold`, `syncOnResourceChange`, `authentication`, `connection`.
+vaultSecrets: {}
+#  myapp-jwt:
+#    vaultSecretDefinitions:
+#      jwt:
+#        path: kv-myapp/data/jwt
+#    output:
+#      stringData:
+#        JWT_SECRET_KEY: '{{ .jwt.password }}'

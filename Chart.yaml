@@ -1,0 +1,23 @@
+apiVersion: v2
+name: helm-secrets
+description: >-
+  Delivers one application's secrets from OpenBao or Vault through vault-config-operator:
+  RandomSecret generates values into a KV engine, VaultSecret renders them into Kubernetes Secrets.
+type: application
+version: 0.1.0
+appVersion: 0.8.42
+
+home: https://github.com/Gilk260/helm-secrets
+sources:
+  - https://github.com/Gilk260/helm-secrets
+  - https://github.com/redhat-cop/vault-config-operator
+
+maintainers:
+  - name: Gilk
+    email: Gilk260@gmail.com
+
+keywords:
+  - secrets
+  - vault
+  - openbao
+  - vault-config-operator
