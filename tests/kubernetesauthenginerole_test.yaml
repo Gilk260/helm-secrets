@@ -1,0 +1,226 @@
+---
+suite: KubernetesAuthEngineRole
+templates:
+  - kubernetesauthengineroles.yaml
+
+release:
+  name: myapp
+  namespace: myapp
+
+tests:
+  - it: renders nothing when kubernetesAuthEngineRoles is empty
+    set:
+      policies:
+        myapp:
+          policy: 'path "a/*" { capabilities = ["read"] }'
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: skips null entries (override to disable)
+    set:
+      kubernetesAuthEngineRoles:
+        disabled: null
+        myapp:
+          policies: [myapp]
+    asserts:
+      - hasDocuments:
+          count: 1
+
+  - it: binds the release namespace's default SA to the release's policies, in vault-admin
+    set:
+      policies:
+        myapp:
+          policy: 'path "a/*" { capabilities = ["read"] }'
+        reader:
+          name: myapp-reader
+          policy: 'path "b/*" { capabilities = ["read"] }'
+        disabled: null
+      kubernetesAuthEngineRoles:
+        myapp: {}
+    asserts:
+      - isAPIVersion:
+          of: redhatcop.redhat.io/v1alpha1
+      - isKind:
+          of: KubernetesAuthEngineRole
+      - equal:
+          path: metadata.name
+          value: myapp-helm-secrets-myapp-kubernetesauthenginerole
+      - equal:
+          path: metadata.namespace
+          value: vault-admin
+      - equal:
+          path: spec.authentication
+          value:
+            path: kubernetes
+            role: vault-admin
+            serviceAccount:
+              name: default
+      - equal:
+          path: spec.path
+          value: kubernetes
+      - equal:
+          path: spec.name
+          value: myapp
+      - equal:
+          path: spec.targetServiceAccounts
+          value: [default]
+      - equal:
+          path: spec.targetNamespaces
+          value:
+            targetNamespaces: [myapp]
+      - equal:
+          path: spec.policies
+          value: [myapp, myapp-reader]
+      - notExists:
+          path: spec.tokenTTL
+
+  - it: overrides every default
+    set:
+      kubernetesAuthEngineRoles:
+        backup:
+          name: myapp-backup
+          path: kubernetes-prod
+          targetServiceAccounts: [backup]
+          targetNamespaces: [myapp, myapp-jobs]
+          policies: [backup]
+          audience: openbao
+          aliasNameSource: serviceaccount_name
+          tokenTTL: 600
+          tokenMaxTTL: 3600
+          tokenExplicitMaxTTL: 7200
+          tokenNumUses: 5
+          tokenPeriod: 300
+          tokenNoDefaultPolicy: true
+          tokenBoundCIDRs: [10.1.0.0/16]
+          tokenType: service
+    asserts:
+      - equal:
+          path: spec.name
+          value: myapp-backup
+      - equal:
+          path: spec.path
+          value: kubernetes-prod
+      - equal:
+          path: spec.targetServiceAccounts
+          value: [backup]
+      - equal:
+          path: spec.targetNamespaces
+          value:
+            targetNamespaces: [myapp, myapp-jobs]
+      - equal:
+          path: spec.policies
+          value: [backup]
+      - equal:
+          path: spec.audience
+          value: openbao
+      - equal:
+          path: spec.aliasNameSource
+          value: serviceaccount_name
+      - equal:
+          path: spec.tokenTTL
+          value: 600
+      - equal:
+          path: spec.tokenMaxTTL
+          value: 3600
+      - equal:
+          path: spec.tokenExplicitMaxTTL
+          value: 7200
+      - equal:
+          path: spec.tokenNumUses
+          value: 5
+      - equal:
+          path: spec.tokenPeriod
+          value: 300
+      - equal:
+          path: spec.tokenNoDefaultPolicy
+          value: true
+      - equal:
+          path: spec.tokenBoundCIDRs
+          value: [10.1.0.0/16]
+      - equal:
+          path: spec.tokenType
+          value: service
+
+  - it: renders tokenNoDefaultPolicy when false
+    set:
+      kubernetesAuthEngineRoles:
+        myapp:
+          policies: [myapp]
+          tokenNoDefaultPolicy: false
+    asserts:
+      - equal:
+          path: spec.tokenNoDefaultPolicy
+          value: false
+
+  - it: accepts a namespace selector instead of namespaces
+    set:
+      kubernetesAuthEngineRoles:
+        myapp:
+          policies: [myapp]
+          targetNamespaceSelector:
+            matchLabels:
+              team: myapp
+    asserts:
+      - equal:
+          path: spec.targetNamespaces
+          value:
+            targetNamespaceSelector:
+              matchLabels:
+                team: myapp
+
+  - it: merges authentication and connection from vaultAdmin, then the entry
+    set:
+      vaultAdmin:
+        connection:
+          address: https://openbao.openbao.svc:8200
+      kubernetesAuthEngineRoles:
+        myapp:
+          policies: [myapp]
+          authentication:
+            serviceAccount:
+              name: vault-admin
+    asserts:
+      - equal:
+          path: spec.authentication
+          value:
+            path: kubernetes
+            role: vault-admin
+            serviceAccount:
+              name: vault-admin
+      - equal:
+          path: spec.connection
+          value:
+            address: https://openbao.openbao.svc:8200
+
+  - it: fails with both targetNamespaces and targetNamespaceSelector
+    set:
+      kubernetesAuthEngineRoles:
+        myapp:
+          policies: [myapp]
+          targetNamespaces: [myapp]
+          targetNamespaceSelector:
+            matchLabels:
+              team: myapp
+    asserts:
+      - failedTemplate:
+          errorPattern: "kubernetesAuthEngineRoles.myapp: specify at most one of targetNamespaces or targetNamespaceSelector"
+
+  - it: fails without policies to default to
+    set:
+      kubernetesAuthEngineRoles:
+        myapp: {}
+    asserts:
+      - failedTemplate:
+          errorPattern: "kubernetesAuthEngineRoles.myapp.policies is required"
+
+  - it: fails without an admin namespace
+    set:
+      vaultAdmin:
+        namespace: ""
+      kubernetesAuthEngineRoles:
+        myapp:
+          policies: [myapp]
+    asserts:
+      - failedTemplate:
+          errorPattern: "vaultAdmin.namespace is required"

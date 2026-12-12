@@ -3,16 +3,19 @@
 nameOverride: ""
 # -- Override the full name (release + chart) used as the resource name prefix.
 fullnameOverride: ""
+# -- Application name. Empty: the release name. It is the default `authentication.role` of the
+# RandomSecrets and VaultSecrets, so name the app's kubernetesAuthEngineRoles entry after it.
+appName: ""
 
-# -- Kubernetes auth used by every resource of this release.
+# -- Kubernetes auth used by every RandomSecret and VaultSecret of this release.
 # Each randomSecrets/vaultSecrets entry (and each vaultSecretDefinitions entry) may override any field;
-# fields are merged key by key, the most specific wins. `role` must be set somewhere.
+# fields are merged key by key, the most specific wins.
 # Any other operator field (e.g. `namespace` for OpenBao namespaces) is passed through.
-# @default -- `{"path": "kubernetes", "role": "", "serviceAccount": {"name": "default"}}`
+# @default -- `{"path": "kubernetes", "role": "<appName>", "serviceAccount": {"name": "default"}}`
 authentication:
   # -- Mount path of the Kubernetes auth engine.
   path: kubernetes
-  # -- Auth role to log in with (required, here or per entry).
+  # -- Auth role to log in with. Empty: the app name.
   role: ""
   serviceAccount:
     # -- Service account the operator logs in as, in the resource's namespace.
@@ -49,3 +52,62 @@ vaultSecrets: {}
 #    output:
 #      stringData:
 #        JWT_SECRET_KEY: '{{ .jwt.password }}'
+
+# The app's OpenBao administration: its KV mount, its policies and its Kubernetes auth roles.
+# These CRs log in with an admin role, so they are rendered into `vaultAdmin.namespace`, never into
+# the app namespace: a namespace whose service account may write policies holds all of OpenBao.
+vaultAdmin:
+  # -- Namespace the SecretEngineMount, Policy and KubernetesAuthEngineRole CRs are rendered into
+  # (required). Its service account logs in with `vaultAdmin.authentication.role`; run no app there.
+  namespace: vault-admin
+  # -- Kubernetes auth of the admin CRs, merged key by key with each entry's `authentication`.
+  # @default -- `{"path": "kubernetes", "role": "vault-admin", "serviceAccount": {"name": "default"}}`
+  authentication:
+    # -- Mount path of the Kubernetes auth engine.
+    path: kubernetes
+    # -- Admin role to log in with (required, here or per entry).
+    role: vault-admin
+    serviceAccount:
+      # -- Service account the operator logs in as, in `vaultAdmin.namespace`.
+      name: default
+  # -- OpenBao/Vault connection of the admin CRs, merged with each entry's own `connection`.
+  connection: {}
+  # -- Default annotations of every SecretEngineMount. Deleting the CR unmounts the engine and
+  # destroys its data, so neither Argo CD nor Helm deletes it: remove a mount by hand.
+  # An entry's `annotations` replaces this dict (`{}` drops both).
+  # @default -- Argo CD `Prune=false,Delete=false` and Helm `resource-policy: keep`
+  mountAnnotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+    helm.sh/resource-policy: keep
+
+# -- Secret engine mounts, keyed by name: the key is the mount path unless `name` is set
+# (mounted at `<path>/<name>` when `path` is set). `{}` mounts a KV v2 engine; null disables.
+# Fields: `type` (default kv), `options` (default `{version: "2"}` for kv; values rendered as strings),
+# `name`, `path`, `description`, `config`, `local`, `sealWrap`, `externalEntropyAccess`,
+# `annotations`, `authentication`, `connection`.
+secretEngineMounts: {}
+#  kv-myapp: {}
+
+# -- ACL policies, keyed by name: the key is the policy name unless `name` is set. Null disables.
+# Fields: `policy` (required, HCL, passed verbatim: OpenBao identity templating such as
+# `{{identity.entity.aliases.<accessor>.metadata.service_account_namespace}}` reaches OpenBao unchanged),
+# `name`, `type` (default acl), `authentication`, `connection`.
+policies: {}
+#  myapp:
+#    policy: |
+#      path "kv-myapp/data/*" {
+#        capabilities = ["create", "read", "update", "delete"]
+#      }
+#      path "kv-myapp/metadata/*" {
+#        capabilities = ["read", "list", "delete"]
+#      }
+
+# -- Kubernetes auth roles, keyed by name: the key is the role name unless `name` is set.
+# `{}` binds the service account `default` of the release namespace to every policy of this release;
+# null disables. Fields: `policies` (default: every `policies` entry), `targetServiceAccounts`
+# (default `[default]`), `targetNamespaces` (default: the release namespace) or
+# `targetNamespaceSelector`, `name`, `path` (auth mount, default kubernetes), `audience`,
+# `aliasNameSource`, `tokenTTL`, `tokenMaxTTL`, `tokenExplicitMaxTTL`, `tokenNumUses`, `tokenPeriod`,
+# `tokenNoDefaultPolicy`, `tokenBoundCIDRs`, `tokenType`, `authentication`, `connection`.
+kubernetesAuthEngineRoles: {}
+#  myapp: {}

@@ -1,0 +1,67 @@
+{{- /* Names of this release's policies: the default policies of every role. */}}
+{{- $releasePolicies := list }}
+{{- range $name, $config := .Values.policies }}
+{{- if or $config (kindIs "map" $config) }}
+{{- $config = default dict $config }}
+{{- $releasePolicies = append $releasePolicies (default $name $config.name) }}
+{{- end }}
+{{- end }}
+{{- range $name, $config := .Values.kubernetesAuthEngineRoles }}
+{{- if or $config (kindIs "map" $config) }}
+{{- $config = default dict $config }}
+{{- $where := printf "kubernetesAuthEngineRoles.%s" $name }}
+{{- $auth := include "helm-secrets.adminAuth" (dict "context" $ "layer" $config.authentication) | fromYaml }}
+{{- $conn := include "helm-secrets.merge" (list $.Values.vaultAdmin.connection $config.connection) | fromYaml }}
+{{- $policies := default $releasePolicies $config.policies }}
+{{- if not $policies }}
+{{- fail (printf "%s.policies is required (no entry in .Values.policies to default to)" $where) }}
+{{- end }}
+---
+apiVersion: redhatcop.redhat.io/v1alpha1
+kind: KubernetesAuthEngineRole
+metadata:
+  name: {{ include "helm-secrets.resourceName" (dict "context" $ "resourceName" $name "resourceType" "kubernetesauthenginerole") }}
+  namespace: {{ include "helm-secrets.adminNamespace" $ }}
+  labels:
+    {{- include "helm-secrets.labels" $ | nindent 4 }}
+spec:
+  {{- include "helm-secrets.access" (dict "auth" $auth "conn" $conn "where" $where "root" ".Values.vaultAdmin.authentication") | nindent 2 }}
+  path: {{ default "kubernetes" $config.path | quote }}
+  name: {{ default $name $config.name | quote }}
+  targetServiceAccounts:
+    {{- default (list "default") $config.targetServiceAccounts | toYaml | nindent 4 }}
+  targetNamespaces:
+    {{- if and $config.targetNamespaces $config.targetNamespaceSelector }}
+    {{- fail (printf "%s: specify at most one of targetNamespaces or targetNamespaceSelector" $where) }}
+    {{- else if $config.targetNamespaceSelector }}
+    targetNamespaceSelector:
+      {{- toYaml $config.targetNamespaceSelector | nindent 6 }}
+    {{- else }}
+    targetNamespaces:
+      {{- default (list $.Release.Namespace) $config.targetNamespaces | toYaml | nindent 6 }}
+    {{- end }}
+  policies:
+    {{- toYaml $policies | nindent 4 }}
+  {{- with $config.audience }}
+  audience: {{ . | quote }}
+  {{- end }}
+  {{- with $config.aliasNameSource }}
+  aliasNameSource: {{ . | quote }}
+  {{- end }}
+  {{- range $field := list "tokenTTL" "tokenMaxTTL" "tokenExplicitMaxTTL" "tokenNumUses" "tokenPeriod" }}
+  {{- with index $config $field }}
+  {{ $field }}: {{ . }}
+  {{- end }}
+  {{- end }}
+  {{- if hasKey $config "tokenNoDefaultPolicy" }}
+  tokenNoDefaultPolicy: {{ $config.tokenNoDefaultPolicy }}
+  {{- end }}
+  {{- with $config.tokenBoundCIDRs }}
+  tokenBoundCIDRs:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- with $config.tokenType }}
+  tokenType: {{ . | quote }}
+  {{- end }}
+{{- end }}
+{{- end }}

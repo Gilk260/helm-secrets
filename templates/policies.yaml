@@ -1,0 +1,22 @@
+{{- range $name, $config := .Values.policies }}
+{{- if or $config (kindIs "map" $config) }}
+{{- $config = default dict $config }}
+{{- $where := printf "policies.%s" $name }}
+{{- $auth := include "helm-secrets.adminAuth" (dict "context" $ "layer" $config.authentication) | fromYaml }}
+{{- $conn := include "helm-secrets.merge" (list $.Values.vaultAdmin.connection $config.connection) | fromYaml }}
+---
+apiVersion: redhatcop.redhat.io/v1alpha1
+kind: Policy
+metadata:
+  name: {{ include "helm-secrets.resourceName" (dict "context" $ "resourceName" $name "resourceType" "policy") }}
+  namespace: {{ include "helm-secrets.adminNamespace" $ }}
+  labels:
+    {{- include "helm-secrets.labels" $ | nindent 4 }}
+spec:
+  {{- include "helm-secrets.access" (dict "auth" $auth "conn" $conn "where" $where "root" ".Values.vaultAdmin.authentication") | nindent 2 }}
+  name: {{ default $name $config.name | quote }}
+  type: {{ default "acl" $config.type | quote }}
+  {{- /* The body is passed verbatim: Helm never runs tpl on it, so OpenBao identity templating survives. */}}
+  policy: {{ required (printf "%s.policy is required" $where) $config.policy | toYaml | indent 2 | trimPrefix "  " }}
+{{- end }}
+{{- end }}

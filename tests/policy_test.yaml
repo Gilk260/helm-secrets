@@ -1,0 +1,163 @@
+---
+suite: Policy
+templates:
+  - policies.yaml
+
+release:
+  name: myapp
+  namespace: myapp
+
+tests:
+  - it: renders nothing when policies is empty
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: skips null entries (override to disable)
+    set:
+      policies:
+        disabled: null
+        myapp:
+          policy: |
+            path "kv-myapp/data/*" {
+              capabilities = ["read"]
+            }
+    asserts:
+      - hasDocuments:
+          count: 1
+
+  - it: renders an acl policy named after the key, in vault-admin, with the admin role
+    set:
+      authentication:
+        role: myapp
+      policies:
+        myapp:
+          policy: |
+            path "kv-myapp/data/*" {
+              capabilities = ["read"]
+            }
+    asserts:
+      - isAPIVersion:
+          of: redhatcop.redhat.io/v1alpha1
+      - isKind:
+          of: Policy
+      - equal:
+          path: metadata.name
+          value: myapp-helm-secrets-myapp-policy
+      - equal:
+          path: metadata.namespace
+          value: vault-admin
+      - equal:
+          path: spec.authentication
+          value:
+            path: kubernetes
+            role: vault-admin
+            serviceAccount:
+              name: default
+      - equal:
+          path: spec.name
+          value: myapp
+      - equal:
+          path: spec.type
+          value: acl
+      - equal:
+          path: spec.policy
+          value: |
+            path "kv-myapp/data/*" {
+              capabilities = ["read"]
+            }
+
+  - it: passes OpenBao identity templating through verbatim
+    set:
+      policies:
+        myapp:
+          policy: |
+            path "kv-shared/data/{{identity.entity.aliases.auth_kubernetes_1234.metadata.service_account_namespace}}/*" {
+              capabilities = ["read"]
+            }
+            path "kv-{{ identity.entity.name }}/data/*" {
+              capabilities = ["read"]
+            }
+    asserts:
+      - equal:
+          path: spec.policy
+          value: |
+            path "kv-shared/data/{{identity.entity.aliases.auth_kubernetes_1234.metadata.service_account_namespace}}/*" {
+              capabilities = ["read"]
+            }
+            path "kv-{{ identity.entity.name }}/data/*" {
+              capabilities = ["read"]
+            }
+
+  - it: keeps a single-line body and one without a trailing newline
+    set:
+      policies:
+        a:
+          policy: 'path "kv-myapp/data/*" { capabilities = ["read"] }'
+    asserts:
+      - equal:
+          path: spec.policy
+          value: 'path "kv-myapp/data/*" { capabilities = ["read"] }'
+
+  - it: overrides name, type, authentication and connection
+    set:
+      vaultAdmin:
+        connection:
+          address: https://openbao.openbao.svc:8200
+      policies:
+        reader:
+          name: myapp-reader
+          type: acl
+          authentication:
+            role: other-admin
+          connection:
+            timeOut: 10s
+          policy: |
+            path "kv-myapp/data/*" {
+              capabilities = ["read"]
+            }
+    asserts:
+      - equal:
+          path: metadata.name
+          value: myapp-helm-secrets-reader-policy
+      - equal:
+          path: spec.name
+          value: myapp-reader
+      - equal:
+          path: spec.authentication.role
+          value: other-admin
+      - equal:
+          path: spec.connection
+          value:
+            address: https://openbao.openbao.svc:8200
+            timeOut: 10s
+
+  - it: renders one document per entry
+    set:
+      policies:
+        a:
+          policy: 'path "a/*" { capabilities = ["read"] }'
+        b:
+          policy: 'path "b/*" { capabilities = ["read"] }'
+    asserts:
+      - hasDocuments:
+          count: 2
+
+  - it: fails on an empty entry (no policy body)
+    set:
+      policies:
+        myapp: {}
+    asserts:
+      - failedTemplate:
+          errorPattern: "policies.myapp.policy is required"
+
+  - it: fails without an admin namespace
+    set:
+      vaultAdmin:
+        namespace: ""
+      policies:
+        myapp:
+          policy: 'path "a/*" { capabilities = ["read"] }'
+    asserts:
+      - failedTemplate:
+          errorPattern: "vaultAdmin.namespace is required"

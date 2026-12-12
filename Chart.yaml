@@ -1,10 +1,11 @@
 apiVersion: v2
 name: helm-secrets
 description: >-
-  Delivers one application's secrets from OpenBao or Vault through vault-config-operator:
-  RandomSecret generates values into a KV engine, VaultSecret renders them into Kubernetes Secrets.
+  Administers one application in OpenBao or Vault through vault-config-operator: its KV mount,
+  policies and Kubernetes auth roles, then its secrets (RandomSecret generates values into the KV engine,
+  VaultSecret renders them into Kubernetes Secrets).
 type: application
-version: 0.1.0
+version: 0.2.0
 appVersion: 0.8.42
 
 home: https://github.com/Gilk260/helm-secrets

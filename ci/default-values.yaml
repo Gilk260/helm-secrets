@@ -1,6 +1,24 @@
 ---
-authentication:
-  role: myapp
+appName: myapp
+
+secretEngineMounts:
+  kv-myapp: {}
+
+policies:
+  myapp:
+    policy: |
+      path "kv-myapp/data/*" {
+        capabilities = ["create", "read", "update", "delete"]
+      }
+      path "kv-myapp/metadata/*" {
+        capabilities = ["read", "list", "delete"]
+      }
+      path "kv-shared/data/{{identity.entity.aliases.auth_kubernetes_1234.metadata.service_account_namespace}}/*" {
+        capabilities = ["read"]
+      }
+
+kubernetesAuthEngineRoles:
+  myapp: {}
 
 randomSecrets:
   jwt:
